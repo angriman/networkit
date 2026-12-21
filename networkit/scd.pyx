@@ -305,10 +305,13 @@ cdef class SCDGroundTruthComparison(Algorithm):
 		The graph to compare on
 	groundTruth : networkit.Cover
 		The ground truth cover
-	found : dict(bool `:` int)
+	found : dict(int `:` list(int))
 		The found communities, where the keys are the seed nodes and the values are the found nodes.
 	ignoreSeeds : bool
 		If the seed values shall be ignored, i.e. if any ground truth community is a match
+
+	run() raises a ValueError if groundTruth has fewer elements than G has node ids,
+	and a RuntimeError if seeds are not ignored and a seed is not in G.
 	"""
 	cdef Graph _G
 	cdef Cover _groundTruth

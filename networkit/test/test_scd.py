@@ -70,6 +70,9 @@ class TestSCD(unittest.TestCase):
 		self.assertAlmostEqual(gt.getAverageF1(), 0.667, 3)
 		self.assertEqual(gt.getAverageJaccard(), 0.5)
 
+		with self.assertRaisesRegex(ValueError, "fewer elements"):
+			nk.scd.SCDGroundTruthComparison(G, nk.Cover(3), {1:[1,2]}, True).run()
+
 	def testExpandOneCommunity(self):
 		nk.setSeed(42, False)
 		ground = nk.Cover(self.G.upperNodeIdBound())

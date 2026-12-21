@@ -49,6 +49,10 @@ public:
 
     /**
      * Calculate all measures.
+     *
+     * @throws std::invalid_argument if the ground truth cover has fewer elements than the graph
+     * has node ids.
+     * @throws std::runtime_error if seeds are not ignored and a seed is not in the graph.
      */
     void run() override;
 

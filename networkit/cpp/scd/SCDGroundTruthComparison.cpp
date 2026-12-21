@@ -1,4 +1,7 @@
+#include <stdexcept>
 #include <string>
+#include <vector>
+
 #include <networkit/auxiliary/SignalHandling.hpp>
 #include <networkit/scd/SCDGroundTruthComparison.hpp>
 
@@ -18,24 +21,17 @@ void SCDGroundTruthComparison::run() {
     precisionScores.clear();
     recallScores.clear();
 
-    std::vector<std::vector<node>> groundTruthSets(groundTruth->upperBound());
-    std::vector<count> foundSizes(g->upperNodeIdBound(), 0),
-        truthSizes(groundTruth->upperBound(), 0);
+    if (groundTruth->numberOfElements() < g->upperNodeIdBound()) {
+        throw std::invalid_argument("SCDGroundTruthComparison: the ground truth cover has fewer "
+                                    "elements than the graph has node ids");
+    }
 
+    std::vector<count> truthSizes(groundTruth->upperBound(), 0);
     g->forNodes([&](node u) {
         for (index s : (*groundTruth)[u]) {
-            groundTruthSets[s].emplace_back(u);
             ++truthSizes[s];
         }
     });
-
-    for (const auto &it : *found) {
-        for (node u : it.second) {
-            if (g->hasNode(u)) {
-                ++foundSizes[it.first];
-            }
-        }
-    }
 
     handler.assureRunning();
 
@@ -61,8 +57,10 @@ void SCDGroundTruthComparison::run() {
             allowedSubsets = groundTruth->subsetsOf(seed);
         }
 
+        count foundSize = 0;
         for (node u : foundNodes) {
             if (g->hasNode(u)) {
+                ++foundSize;
                 for (index s : (*groundTruth)[u]) {
                     if (ignoreSeeds || allowedSubsets.contains(s)) {
                         ++overlap[s];
@@ -81,10 +79,10 @@ void SCDGroundTruthComparison::run() {
         for (auto o : overlap) {
             double currentj =
                 static_cast<double>(o.second)
-                / static_cast<double>(foundSizes[seed] + truthSizes[o.first] - overlap[o.first]);
+                / static_cast<double>(foundSize + truthSizes[o.first] - overlap[o.first]);
 
             double recall = o.second * 1.0 / truthSizes[o.first];
-            double precision = o.second * 1.0 / foundSizes[seed];
+            double precision = o.second * 1.0 / foundSize;
 
             double currentf1 = 0;
             if (precision > 0 && recall > 0) {
