@@ -25,6 +25,8 @@ cd ..
 export CMAKE_LIBRARY_PATH=${CMAKE_LIBRARY_PATH:+$CMAKE_LIBRARY_PATH:}$(pwd)/core_build
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$(pwd)/core_build
 export CPU_COUNT=$(python3 $GITHUB_WORKSPACE/.github/workflows/scripts/get_core_count.py)
+# Match the core's build type: some classes have extra members without NDEBUG.
+export NETWORKIT_BUILD_TYPE=Debug
 NETWORKIT_PARALLEL_JOBS=$CPU_COUNT python3 ./setup.py build_ext --inplace --networkit-external-core
 NETWORKIT_PARALLEL_JOBS=$CPU_COUNT pip3 install -e .
 
