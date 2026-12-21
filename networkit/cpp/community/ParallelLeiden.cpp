@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <omp.h>
 #include <queue>
 #include <thread>
@@ -167,7 +169,8 @@ void ParallelLeiden::parallelMove(const Graph &graph) {
     std::vector<int> order;
     int tshare;
     int tcount;
-    uint64_t vectorSize = communityVolumes.capacity();
+    // Read by all threads, written by the one that grows the vectors.
+    std::atomic<uint64_t> vectorSize(communityVolumes.capacity());
     std::atomic_int upperBound(result.upperBound());
 #pragma omp parallel
     {
@@ -263,30 +266,31 @@ void ParallelLeiden::parallelMove(const Graph &graph) {
                     if (0 > maxDelta) { // move node to empty community
                         singleton++;
                         bestCommunity = upperBound++;
-                        if (bestCommunity >= communityVolumes.size()) {
-                            // Wait until all other threads yielded, then increase vector size
-                            // Chances are this will never happen. Ever. Seriously...
+                        // Several threads can take new community ids at the same time, so the
+                        // vectors may still be too short after another thread grew them.
+                        while (bestCommunity >= communityVolumes.size()) {
                             bool expected = false;
                             if (resize.compare_exchange_strong(expected, true)) {
-                                vectorSize += VECTOR_OVERSIZE;
-                                // this vector is thread-local so resizing is fine whenever.
-                                cutWeights.resize(vectorSize);
+                                // Make room for every id taken so far, not only for this one.
+                                vectorSize = std::max<uint64_t>(vectorSize + VECTOR_OVERSIZE,
+                                                                static_cast<uint64_t>(upperBound)
+                                                                    + VECTOR_OVERSIZE);
+                                // Wait until all other threads yield, then resize.
                                 while (waitingForResize < tcount - 1) {
                                     std::this_thread::yield();
                                 }
-                                // all other threads are yielding, so resize is fine
                                 communityVolumes.resize(vectorSize);
-                                expected = true;
-                                resize.compare_exchange_strong(expected, false);
+                                resize = false;
                             } else {
                                 waitingForResize++;
                                 while (resize) {
                                     std::this_thread::yield();
                                 }
-                                cutWeights.resize(vectorSize);
                                 waitingForResize--;
                             }
                         }
+                        // this vector is thread-local, so resizing is fine whenever.
+                        cutWeights.resize(vectorSize);
                     }
                     result[u] = bestCommunity;
 #pragma omp atomic
