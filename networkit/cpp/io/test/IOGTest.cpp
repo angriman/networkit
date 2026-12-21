@@ -50,6 +50,7 @@
 #include <networkit/io/PartitionReader.hpp>
 #include <networkit/io/PartitionWriter.hpp>
 #include <networkit/io/RBMatrixReader.hpp>
+#include <networkit/io/SNAPEdgeListPartitionReader.hpp>
 #include <networkit/io/SNAPGraphReader.hpp>
 #include <networkit/io/SNAPGraphWriter.hpp>
 #include <networkit/io/ThrillGraphBinaryReader.hpp>
@@ -65,7 +66,14 @@
 
 #include <tlx/unused.hpp>
 
+#include "IOTestUtils.hpp"
+
 namespace NetworKit {
+
+using ::testing::ElementsAre;
+using ::testing::HasSubstr;
+using ::testing::ThrowsMessage;
+using TestUtils::TemporaryDirectory;
 
 class IOGTest : public testing::Test {};
 
@@ -474,6 +482,64 @@ TEST_F(IOGTest, testEdgeListPartitionReaderMalformedInput) {
                         testing::HasSubstr("node id below firstNode")));
         std::filesystem::remove(path);
     }
+}
+
+TEST_F(IOGTest, testSNAPEdgeListPartitionReader) {
+    const TemporaryDirectory directory;
+    const std::string path =
+        directory.writeFile("communities.txt", "# comment\n10 11\n\n11\t12 13\n");
+    std::unordered_map<node, node> nodeIds{{10, 0}, {11, 1}, {12, 2}, {13, 3}};
+    Graph G(4);
+
+    const Cover communities = SNAPEdgeListPartitionReader{}.read(path, nodeIds, G);
+
+    EXPECT_EQ(communities.upperBound(), index{2});
+    EXPECT_THAT(communities.getMembers(0), ElementsAre(node{0}, node{1}));
+    EXPECT_THAT(communities.getMembers(1), ElementsAre(node{1}, node{2}, node{3}));
+}
+
+TEST_F(IOGTest, testSNAPEdgeListPartitionReaderLastLineWithoutNewline) {
+    const TemporaryDirectory directory;
+    const std::string path = directory.writeFile("communities.txt", "10 11\n12");
+    std::unordered_map<node, node> nodeIds{{10, 0}, {11, 1}, {12, 2}};
+    Graph G(3);
+
+    const Cover communities = SNAPEdgeListPartitionReader{}.read(path, nodeIds, G);
+
+    EXPECT_EQ(communities.upperBound(), index{2});
+    EXPECT_THAT(communities.getMembers(1), ElementsAre(node{2}));
+}
+
+TEST_F(IOGTest, testSNAPEdgeListPartitionReaderSkipsUnmappedIds) {
+    const TemporaryDirectory directory;
+    const std::string path = directory.writeFile("communities.txt", "10 99 11\n");
+    std::unordered_map<node, node> nodeIds{{10, 0}, {11, 1}};
+    Graph G(2);
+
+    const Cover communities = SNAPEdgeListPartitionReader{}.read(path, nodeIds, G);
+
+    EXPECT_THAT(communities.getMembers(0), ElementsAre(node{0}, node{1}));
+}
+
+TEST_F(IOGTest, testSNAPEdgeListPartitionReaderRejectsMalformedLine) {
+    const TemporaryDirectory directory;
+    const std::string path = directory.writeFile("communities.txt", "10 x 11\n");
+    std::unordered_map<node, node> nodeIds{{10, 0}, {11, 1}};
+    Graph G(2);
+
+    EXPECT_THAT([&]() -> void { SNAPEdgeListPartitionReader{}.read(path, nodeIds, G); },
+                ThrowsMessage<std::runtime_error>(HasSubstr("malformed line")));
+}
+
+TEST_F(IOGTest, testSNAPEdgeListPartitionReaderRejectsMapToDeletedNode) {
+    const TemporaryDirectory directory;
+    const std::string path = directory.writeFile("communities.txt", "10 11\n");
+    std::unordered_map<node, node> nodeIds{{10, 0}, {11, 1}};
+    Graph G(2);
+    G.removeNode(1);
+
+    EXPECT_THAT([&]() -> void { SNAPEdgeListPartitionReader{}.read(path, nodeIds, G); },
+                ThrowsMessage<std::invalid_argument>(HasSubstr("not in the graph")));
 }
 
 TEST_F(IOGTest, testEdgeListCoverReader) {

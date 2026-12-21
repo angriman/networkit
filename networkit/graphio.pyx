@@ -901,15 +901,45 @@ cdef extern from "<networkit/io/SNAPEdgeListPartitionReader.hpp>":
 
 cdef class SNAPEdgeListPartitionReader:
 	""" 
-	SNAPEdgeListPartitionReader(path, nodeMap, G)
+	SNAPEdgeListPartitionReader()
 	
-	Reads a partition from a SNAP 'community with ground truth' file
+	Reads a cover from a SNAP 'community with ground truth' file
 	"""
 	cdef _SNAPEdgeListPartitionReader _this
 
-	def read(self,path, nodeMap, Graph G):
+	def read(self, path, nodeMap, Graph G):
+		"""
+		read(path, nodeMap, G)
+
+		Reads the communities of a SNAP file: each line lists the ids of one
+		community's nodes. Empty lines and lines starting with '#' are skipped.
+		Communities get the ids 0, 1, ... in the order of their lines.
+
+		Parameters
+		----------
+		path : str
+			Path to the community file.
+		nodeMap : dict(int, int)
+			Maps the node ids of the file to the nodes of G. Ids that it does
+			not contain are skipped with a warning.
+		G : networkit.Graph
+			The graph whose nodes the communities contain.
+
+		Raises
+		------
+		RuntimeError
+			If the file cannot be read or a line contains a token that is not
+			a node id.
+		ValueError
+			If nodeMap maps an id to a node that is not in G.
+
+		Returns
+		-------
+		networkit.Cover
+			The communities.
+		"""
 		cdef unordered_map[node,node] cNodeMap
-		for (key,val) in nodeMap:
+		for key, val in dict(nodeMap).items():
 			cNodeMap[key] = val
 		return Cover().setThis(self._this.read(stdstring(path), cNodeMap, G._this))
 

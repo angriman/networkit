@@ -281,6 +281,21 @@ class TestGraphIO(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def testSNAPEdgeListPartitionReader(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "communities.txt")
+            with open(path, "w") as f:
+                f.write("# comment\n10 11\n11 12\n")
+            G = nk.Graph(3)
+            cover = nk.graphio.SNAPEdgeListPartitionReader().read(path, {10: 0, 11: 1, 12: 2}, G)
+            self.assertEqual(cover.upperBound(), 2)
+            self.assertEqual(cover.getMembers(0), {0, 1})
+            self.assertEqual(cover.getMembers(1), {1, 2})
+
+            G.removeNode(2)
+            with self.assertRaisesRegex(ValueError, "not in the graph"):
+                nk.graphio.SNAPEdgeListPartitionReader().read(path, {10: 0, 11: 1, 12: 2}, G)
+
     def testBinaryPartitionRoundTripWithHoles(self):
         # Width 4 truncated index::none to 0xFFFFFFFF and the reader turned that
         # into a regular cluster id (fake cluster 4294967295, upperBound 2^32).
