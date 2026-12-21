@@ -30,6 +30,7 @@
 #include <networkit/io/CoverWriter.hpp>
 #include <networkit/io/DGSReader.hpp>
 #include <networkit/io/DotGraphWriter.hpp>
+#include <networkit/io/DotPartitionWriter.hpp>
 #include <networkit/io/EdgeListCoverReader.hpp>
 #include <networkit/io/EdgeListPartitionReader.hpp>
 #include <networkit/io/EdgeListReader.hpp>
@@ -65,7 +66,14 @@
 
 #include <tlx/unused.hpp>
 
+#include "IOTestUtils.hpp"
+
 namespace NetworKit {
+
+using ::testing::DoubleEq;
+using ::testing::ElementsAre;
+using ::testing::Pair;
+using TestUtils::TemporaryDirectory;
 
 class IOGTest : public testing::Test {};
 
@@ -336,6 +344,42 @@ TEST_F(IOGTest, testDotGraphWriter) {
         exists = true;
     }
     EXPECT_TRUE(exists) << "graph file should have been written to: " << path;
+}
+
+TEST_F(IOGTest, testDotPartitionWriterHueMapSortsSubsetIds) {
+    // Path 0-1-2-3 in subsets 7, 3, 5, 3; node 4 is isolated and gets no hue.
+    Graph G(5);
+    G.addEdge(0, 1);
+    G.addEdge(1, 2);
+    G.addEdge(2, 3);
+    Partition zeta(std::vector<index>{7, 3, 5, 3, 9});
+
+    EXPECT_THAT(DotPartitionWriter{}.createHueMap(G, zeta),
+                ElementsAre(Pair(index{3}, DoubleEq(0.0)), Pair(index{5}, DoubleEq(1.0 / 3.0)),
+                            Pair(index{7}, DoubleEq(2.0 / 3.0))));
+}
+
+TEST_F(IOGTest, testDotPartitionWriter) {
+    // Path 0-1-2 in subsets 0, 0, 1; node 3 is isolated and is not written.
+    Graph G(4);
+    G.addEdge(0, 1);
+    G.addEdge(1, 2);
+    Partition zeta(std::vector<index>{0, 0, 1, 1});
+    const TemporaryDirectory directory;
+    const std::string path = directory.path("partition.dot");
+
+    DotPartitionWriter{}.write(G, zeta, path);
+
+    std::ifstream file(path);
+    const std::string contents{std::istreambuf_iterator<char>(file),
+                               std::istreambuf_iterator<char>()};
+    EXPECT_EQ(contents, "graph {\n"
+                        "0 [style=filled, color=\"0,0.99,0.99\", label=0];\n"
+                        "1 [style=filled, color=\"0,0.99,0.99\", label=0];\n"
+                        "2 [style=filled, color=\"0.5,0.99,0.99\", label=1];\n"
+                        "1 -- 0;\n"
+                        "2 -- 1;\n"
+                        "}\n");
 }
 
 TEST_F(IOGTest, debugDGSReaderOnBigFile) {
